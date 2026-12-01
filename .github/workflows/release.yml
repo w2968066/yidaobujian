@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-2025
+          - platform: macos-arm64
+            runner: macos-15
+          - platform: macos-x86_64
+            runner: macos-15-intel
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Validate release version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(tr -d '\r\n' < VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+      - name: Build Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw VERSION).Trim()
+          $python = (Get-Command python).Source
+          & $python -m py_compile desktop_app.py video_uniquifier.py
+          if ($LASTEXITCODE -ne 0) { throw 'Python syntax check failed' }
+          ./build_exe.ps1 -Python $python
+          & $python packaging/collect_notices.py
+          if ($LASTEXITCODE -ne 0) { throw 'Third-party notices generation failed' }
+          Rename-Item -LiteralPath 'dist/一刀不剪_v4.exe' -NewName 'Yidaobujian.exe'
+          choco install innosetup --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          $iscc = Get-ChildItem -Path "$env:ProgramFiles/Inno Setup*/ISCC.exe", "${env:ProgramFiles(x86)}/Inno Setup*/ISCC.exe" |
+            Select-Object -First 1
+          if (!$iscc) { throw 'ISCC.exe is missing from the runner' }
+          & $iscc.FullName "/DAppVersion=$version" 'packaging/windows.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup build failed' }
+          $installer = Get-Item -LiteralPath "release-assets/Yidaobujian-$version-windows-x64-setup.exe"
+          $installDir = Join-Path $env:RUNNER_TEMP 'YidaobujianSmoke'
+          $install = Start-Process -FilePath $installer.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$installDir" -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$installDir/Yidaobujian.exe")) {
+            throw 'Installer smoke test failed'
+          }
+      - name: Build macOS disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: PYTHON=python bash packaging/build_macos.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: release-assets/*
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish GitHub Release
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-*
+          path: release-assets
+          merge-multiple: true
+      - name: Verify release assets and publish
+        shell: bash
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(tr -d '\r\n' < ../VERSION)
+          assets=(
+            "Yidaobujian-${version}-windows-x64-setup.exe"
+            "Yidaobujian-${version}-macos-arm64.dmg"
+            "Yidaobujian-${version}-macos-x86_64.dmg"
+          )
+          for file in "${assets[@]}"; do test -s "$file"; done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS.txt \
+            --verify-tag --title "Yidaobujian ${GITHUB_REF_NAME}" \
+            --notes-file ../packaging/release-notes.md

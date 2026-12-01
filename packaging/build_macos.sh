@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+python_bin="${PYTHON:-python3}"
+version="$(cat VERSION)"
+arch="$(uname -m)"
+iconset="build/Yidaobujian.iconset"
+mkdir -p "$iconset" release-assets
+
+for size in 16 32 128 256 512; do
+  sips -z "$size" "$size" assets/app-icon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+  pixels=$((size * 2))
+  sips -z "$pixels" "$pixels" assets/app-icon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o build/Yidaobujian.icns
+
+"$python_bin" -m pip install -r requirements-build.txt
+"$python_bin" -m py_compile desktop_app.py video_uniquifier.py
+"$python_bin" packaging/collect_notices.py
+"$python_bin" -m PyInstaller --noconfirm --clean --onedir --windowed \
+  --name Yidaobujian --target-arch "$arch" --osx-bundle-identifier org.yidaobujian.desktop \
+  --icon build/Yidaobujian.icns --add-data 'yidaobujian_v4_ui_final.html:.' \
+  --add-data 'assets:assets' --add-data 'LICENSE:.' \
+  --add-data 'build/THIRD_PARTY_NOTICES.txt:.' desktop_app.py
+
+app="dist/Yidaobujian.app"
+plist="$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$plist"
+if ! /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$plist" 2>/dev/null; then
+  /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $version" "$plist"
+fi
+lipo -verify_arch "$arch" "$app/Contents/MacOS/Yidaobujian"
+codesign --force --sign - "$app"
+codesign --verify --deep --strict "$app"
+
+stage="$(mktemp -d)"
+trap 'rm -rf -- "$stage"' EXIT
+ditto "$app" "$stage/Yidaobujian.app"
+ln -s /Applications "$stage/Applications"
+dmg="release-assets/Yidaobujian-${version}-macos-${arch}.dmg"
+hdiutil create -ov -volname Yidaobujian -srcfolder "$stage" -format UDZO "$dmg"
+hdiutil verify "$dmg"

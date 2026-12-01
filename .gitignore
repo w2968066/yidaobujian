@@ -1,0 +1,12 @@
+/.build-venv/
+/__pycache__/
+/bin/
+/build/
+/dist/
+/output_v4/
+/一刀不剪_v4.spec
+/Yidaobujian.spec
+/HANDOFF.md
+/.DS_Store
+/.venv/
+/release-assets/
