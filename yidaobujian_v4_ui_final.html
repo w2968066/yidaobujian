@@ -139,6 +139,48 @@
     color: var(--text-primary);
   }
 
+  .brand-contact {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .brand-contact[hidden] { display: none; }
+
+  .contact-value {
+    max-width: 154px;
+    padding: 2px 6px;
+    overflow: hidden;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--text-primary);
+    font-size: 10.5px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    user-select: text;
+  }
+
+  .contact-toggle {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+  }
+
+  .contact-toggle:hover, .contact-toggle:focus-visible {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .contact-toggle[aria-expanded="true"] .eye-closed,
+  .contact-toggle[aria-expanded="false"] .eye-open { display: none; }
+
   .brand-ver {
     font-size: 11px;
     color: var(--text-muted);
@@ -1196,6 +1238,15 @@
       <img class="brand-mark" src="assets/app-icon.png" alt="">
       <span class="brand-title">一刀不剪</span>
       <span class="brand-ver mono">v4.0</span>
+      <div class="brand-contact" id="brandContact" hidden>
+        <span class="contact-value mono" id="contactValue" hidden></span>
+        <button type="button" class="contact-toggle" id="contactToggle" aria-expanded="false" aria-controls="contactValue" aria-label="显示微信号" title="显示微信号">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g class="eye-open"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.25"/></g>
+            <g class="eye-closed"><path d="M3 3l18 18M10.5 6.1A10 10 0 0 1 12 6c6.4 0 10 6 10 6a16 16 0 0 1-3.2 3.6M6.1 7.6A16.9 16.9 0 0 0 2 12s3.6 6 10 6a11 11 0 0 0 4-.7"/></g>
+          </svg>
+        </button>
+      </div>
     </div>
     <div class="titlebar-right">
       <div class="hw-status">
@@ -1443,6 +1494,7 @@
     env: null,
     activeFiles: [],
     notice: '',
+    showContact: true,
     files: [
       { id: 1, name: 'demo_01.mp4', dur: '00:18', res: '1080×1920', status: 'idle', progress: 0, elapsed: '' },
       { id: 2, name: 'demo_02.mp4', dur: '00:24', res: '1080×1920', status: 'idle', progress: 0, elapsed: '' },
@@ -1458,6 +1510,9 @@
   const el = {
     btnDark: $('btnDark'),
     btnLight: $('btnLight'),
+    brandContact: $('brandContact'),
+    contactValue: $('contactValue'),
+    contactToggle: $('contactToggle'),
     hwDot: $('hwDot'),
     hwLabel: $('hwLabel'),
     queueCount: $('queueCount'),
@@ -1990,7 +2045,20 @@
       state.encoder = encoderOptions.find(option => !option.disabled)?.value || '';
     }
     el.encoderSelect.value = state.encoder;
+    updateContact();
     syncUI();
+  }
+
+  function updateContact() {
+    const contact = state.env?.wechat;
+    el.brandContact.hidden = !contact;
+    const visible = Boolean(contact && state.showContact);
+    el.contactValue.hidden = !visible;
+    el.contactValue.textContent = visible ? `VX：${contact}` : '';
+    const label = visible ? '隐藏微信号' : '显示微信号';
+    el.contactToggle.setAttribute('aria-expanded', String(visible));
+    el.contactToggle.setAttribute('aria-label', label);
+    el.contactToggle.title = label;
   }
 
   // 游标卡尺指针拖拽 + 键盘方向键
@@ -2041,6 +2109,10 @@
   // 事件绑定
   el.btnDark.addEventListener('click', () => applyTheme('dark'));
   el.btnLight.addEventListener('click', () => applyTheme('light'));
+  el.contactToggle.addEventListener('click', () => {
+    state.showContact = !state.showContact;
+    updateContact();
+  });
   el.btnSyncMaster.addEventListener('click', () => setMaster(state.master, true));
 
   el.btnStart.addEventListener('click', () => {

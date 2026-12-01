@@ -10,3 +10,5 @@
 /.DS_Store
 /.venv/
 /release-assets/
+contact.local.json
+contact.bundled.json

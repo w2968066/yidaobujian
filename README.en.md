@@ -6,7 +6,7 @@ Yidaobujian is a local batch video processing app. It can produce multiple versi
 
 ## Screenshots
 
-![Yidaobujian dark theme with three demo files in the queue](docs/screenshots/desktop-dark.png)
+![Yidaobujian dark theme with a VX contact in the title bar and three demo files in the queue](docs/screenshots/desktop-dark.png)
 
 <details>
 <summary>Show the light theme</summary>
@@ -14,6 +14,8 @@ Yidaobujian is a local batch video processing app. It can produce multiple versi
 ![Yidaobujian light theme with three demo files in the queue](docs/screenshots/desktop-light.png)
 
 </details>
+
+Click the eye icon in the title bar to hide or show the VX contact.
 
 ## Download and install
 

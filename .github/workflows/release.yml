@@ -36,6 +36,22 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
           fi
+      - name: Prepare the public contact label
+        shell: bash
+        env:
+          YIDAOBUJIAN_PUBLIC_WECHAT: ${{ secrets.YIDAOBUJIAN_PUBLIC_WECHAT }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          wechat = os.environ.get('YIDAOBUJIAN_PUBLIC_WECHAT', '').strip()
+          if wechat:
+              path = Path('build/contact.bundled.json')
+              path.parent.mkdir(parents=True, exist_ok=True)
+              path.write_text(json.dumps({'wechat': wechat}), encoding='utf-8')
+          PY
       - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: pwsh

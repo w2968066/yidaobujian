@@ -1,6 +1,6 @@
 ## 中文
 
-一刀不剪的首个公开版本。支持本地批量转码、硬件或软件 H.264 编码（视平台而定）、实时进度、取消和逐条重试。
+标题栏新增 VX 联系方式和显示开关。中英文 README 已更新暗黑和白瓷主题截图。
 
 - Windows 10/11 x64 下载 `windows-x64-setup.exe`。
 - Apple 芯片 Mac 下载 `macos-arm64.dmg`。
@@ -9,7 +9,7 @@
 
 ## English
 
-First public release of Yidaobujian. The desktop app supports local batch transcoding, hardware or software H.264 encoding (platform dependent), live progress, cancellation, and per-file retry.
+Added the VX contact and visibility toggle to the title bar. Both READMEs now show the updated dark and light themes.
 
 - Windows 10/11 x64: download `windows-x64-setup.exe`.
 - Apple Silicon Mac: download `macos-arm64.dmg`.

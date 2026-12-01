@@ -25,6 +25,25 @@ VIDEO_FILTER = f"视频文件 ({';'.join('*' + ext for ext in sorted(VIDEO_EXTEN
 DEFAULT_OUTPUT = Path.home() / "Movies" / "Yidaobujian" if sys.platform == "darwin" else APP_DIR / "output_v4"
 
 
+def read_wechat():
+    config_dir = (
+        Path.home() / "Library" / "Application Support" / "Yidaobujian"
+        if sys.platform == "darwin" else APP_DIR
+    )
+    sources = (
+        config_dir / "contact.local.json",
+        Path(__file__).with_name("contact.bundled.json"),
+    )
+    for source in sources:
+        try:
+            data = json.loads(source.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(data, dict) and isinstance(data.get("wechat"), str):
+            return data["wechat"].strip()
+    return ""
+
+
 def video_display_info(meta):
     minutes, seconds = divmod(max(0, int(meta["duration"])), 60)
     return {"dur": f"{minutes:02d}:{seconds:02d}", "res": f"{meta['width']}×{meta['height']}"}
@@ -75,7 +94,7 @@ class Api:
     def get_env_info(self) -> dict:
         info = {
             "ffmpeg_ok": False, "nvenc_ok": False, "libx264_ok": False,
-            "default_output": str(DEFAULT_OUTPUT),
+            "default_output": str(DEFAULT_OUTPUT), "wechat": read_wechat(),
         }
         try:
             ffmpeg = get_binary("ffmpeg")

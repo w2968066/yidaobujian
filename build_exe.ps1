@@ -27,12 +27,24 @@ try {
         }
     }
 
+    $contactData = @()
+    $contactFile = 'build\contact.bundled.json'
+    if (Test-Path -LiteralPath $contactFile -PathType Leaf) {
+        $contactData = @('--add-data', "$contactFile;.")
+    }
+
     & $Python @pythonArgs -X utf8 -m PyInstaller --noconfirm --clean --onefile --noconsole `
         --name $appName --distpath $DistPath --icon 'assets\app-icon.ico' `
-        --add-data 'yidaobujian_v4_ui_final.html;.' --add-data 'assets;assets' @addBin desktop_app.py
+        --add-data 'yidaobujian_v4_ui_final.html;.' --add-data 'assets;assets' @addBin @contactData desktop_app.py
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller exited with code $LASTEXITCODE" }
 
-    Get-Item -LiteralPath (Join-Path $DistPath "$appName.exe") | Select-Object FullName, Length
+    $executable = Get-Item -LiteralPath (Join-Path $DistPath "$appName.exe")
+    if ($contactData.Count) {
+        & $Python @pythonArgs -X utf8 -c 'import sys; from pathlib import Path; from PyInstaller.archive.readers import CArchiveReader; assert CArchiveReader(sys.argv[1]).extract("contact.bundled.json") == Path(sys.argv[2]).read_bytes()' $executable.FullName $contactFile
+        if ($LASTEXITCODE -ne 0) { throw 'Bundled contact verification failed' }
+        Write-Output 'Verified the bundled VX contact.'
+    }
+    $executable | Select-Object FullName, Length
 } finally {
     Pop-Location
 }

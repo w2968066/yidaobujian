@@ -6,7 +6,7 @@
 
 ## 软件截图
 
-![一刀不剪暗黑主题，队列中显示三个演示文件](docs/screenshots/desktop-dark.png)
+![一刀不剪暗黑主题，标题栏显示 VX，队列中显示三个演示文件](docs/screenshots/desktop-dark.png)
 
 <details>
 <summary>查看白瓷主题</summary>
@@ -14,6 +14,8 @@
 ![一刀不剪白瓷主题，队列中显示三个演示文件](docs/screenshots/desktop-light.png)
 
 </details>
+
+点标题栏的小眼睛可隐藏或恢复 VX。
 
 ## 下载和安装
 
