@@ -4,6 +4,17 @@
 
 一刀不剪是一个本地批量视频处理工具。它可以为同一素材生成多个版本，调整画幅、裁剪、节奏、色彩和音频，并显示每条任务的转码进度。
 
+## 软件截图
+
+![一刀不剪暗黑主题，队列中显示三个演示文件](docs/screenshots/desktop-dark.png)
+
+<details>
+<summary>查看白瓷主题</summary>
+
+![一刀不剪白瓷主题，队列中显示三个演示文件](docs/screenshots/desktop-light.png)
+
+</details>
+
 ## 下载和安装
 
 从 [GitHub Releases](../../releases/latest) 下载对应的安装包。

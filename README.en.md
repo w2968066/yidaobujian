@@ -4,6 +4,17 @@
 
 Yidaobujian is a local batch video processing app. It can produce multiple versions of a clip, adjust aspect ratio, crop, pacing, color and audio, and show transcoding progress for each file.
 
+## Screenshots
+
+![Yidaobujian dark theme with three demo files in the queue](docs/screenshots/desktop-dark.png)
+
+<details>
+<summary>Show the light theme</summary>
+
+![Yidaobujian light theme with three demo files in the queue](docs/screenshots/desktop-light.png)
+
+</details>
+
 ## Download and install
 
 Choose the installer for your system from [GitHub Releases](../../releases/latest).
