@@ -30,7 +30,7 @@ plist="$app/Contents/Info.plist"
 if ! /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$plist" 2>/dev/null; then
   /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $version" "$plist"
 fi
-lipo -verify_arch "$arch" "$app/Contents/MacOS/Yidaobujian"
+lipo "$app/Contents/MacOS/Yidaobujian" -verify_arch "$arch"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
