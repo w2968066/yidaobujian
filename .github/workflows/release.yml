@@ -2,6 +2,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing version tag to rebuild and publish
+        required: false
+        type: string
   push:
     tags: ['v[0-9]*']
 
@@ -19,22 +24,26 @@ jobs:
           - platform: windows-x64
             runner: windows-2025
           - platform: macos-arm64
-            runner: macos-15
+            runner: ${{ inputs.release_tag && 'macos-26' || 'macos-15' }}
           - platform: macos-x86_64
             runner: macos-15-intel
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
       - name: Validate release version
         shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
         run: |
           set -euo pipefail
           version=$(tr -d '\r\n' < VERSION)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            test "$GITHUB_REF_NAME" = "v$version"
+          if [[ -n "$RELEASE_TAG" ]]; then
+            test "$RELEASE_TAG" = "v$version"
           fi
       - name: Prepare the public contact label
         shell: bash
@@ -90,13 +99,15 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' || inputs.release_tag != ''
     needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
           pattern: package-*
@@ -107,6 +118,7 @@ jobs:
         working-directory: release-assets
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           set -euo pipefail
           version=$(tr -d '\r\n' < ../VERSION)
@@ -117,6 +129,7 @@ jobs:
           )
           for file in "${assets[@]}"; do test -s "$file"; done
           sha256sum "${assets[@]}" > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" SHA256SUMS.txt \
-            --verify-tag --title "Yidaobujian ${GITHUB_REF_NAME}" \
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then exit 0; fi
+          gh release create "$RELEASE_TAG" "${assets[@]}" SHA256SUMS.txt \
+            --verify-tag --title "Yidaobujian ${RELEASE_TAG}" \
             --notes-file ../packaging/release-notes.md
