@@ -35,10 +35,12 @@ try {
 
     & $Python @pythonArgs -X utf8 -m PyInstaller --noconfirm --clean --onefile --noconsole `
         --name $appName --distpath $DistPath --icon 'assets\app-icon.ico' `
-        --add-data 'yidaobujian_v4_ui_final.html;.' --add-data 'assets;assets' @addBin @contactData desktop_app.py
+        --add-data 'VERSION;.' --add-data 'yidaobujian_v4_ui_final.html;.' --add-data 'assets;assets' @addBin @contactData desktop_app.py
     if ($LASTEXITCODE -ne 0) { throw "PyInstaller exited with code $LASTEXITCODE" }
 
     $executable = Get-Item -LiteralPath (Join-Path $DistPath "$appName.exe")
+    & $Python @pythonArgs -X utf8 -c 'import sys; from pathlib import Path; from PyInstaller.archive.readers import CArchiveReader; assert CArchiveReader(sys.argv[1]).extract("VERSION").strip() == Path("VERSION").read_bytes().strip()' $executable.FullName
+    if ($LASTEXITCODE -ne 0) { throw 'Bundled version verification failed.' }
     if ($contactData.Count) {
         & $Python @pythonArgs -X utf8 -c 'import sys; from pathlib import Path; from PyInstaller.archive.readers import CArchiveReader; assert CArchiveReader(sys.argv[1]).extract("contact.bundled.json") == Path(sys.argv[2]).read_bytes()' $executable.FullName $contactFile
         if ($LASTEXITCODE -ne 0) { throw 'Bundled contact verification failed' }

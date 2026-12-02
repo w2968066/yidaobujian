@@ -28,10 +28,11 @@ fi
 "$python_bin" -m PyInstaller --noconfirm --clean --onedir --windowed \
   --name Yidaobujian --target-arch "$arch" --osx-bundle-identifier org.yidaobujian.desktop \
   --icon build/Yidaobujian.icns --add-data 'yidaobujian_v4_ui_final.html:.' \
-  --add-data 'assets:assets' --add-data 'LICENSE:.' \
+  --add-data 'VERSION:.' --add-data 'assets:assets' --add-data 'LICENSE:.' \
   --add-data 'build/THIRD_PARTY_NOTICES.txt:.' "$@" desktop_app.py
 
 app="dist/Yidaobujian.app"
+cmp -s VERSION "$app/Contents/Resources/VERSION"
 if [[ -f "$contact_file" ]]; then
   cmp -s "$contact_file" "$app/Contents/Resources/contact.bundled.json"
   echo 'Verified the bundled VX contact.'

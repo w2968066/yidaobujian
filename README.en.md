@@ -51,6 +51,8 @@ Windows uses Microsoft Edge WebView2. Hardware H.264 is available with a compati
 
 ## Privacy
 
+If a batch fails to start, a video cannot be read, or encoding fails, use the diagnostic log export button in the upper-right corner and share the saved text file with the maintainer. Logs stay on your computer and rotate automatically. File paths and media names from processing tasks are redacted. You can review the text before sharing it.
+
 Video and audio stay on your computer. The app uses system fonts and does not upload your files or send telemetry. Your package manager connects to its package source when you install FFmpeg.
 
 ## Run from source

@@ -1,13 +1,19 @@
+import inspect
 import json
 import logging
 import os
+import platform
+import re
 import secrets
 import subprocess
 import sys
 import time
+import webbrowser
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
+from functools import wraps
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event, Lock, Thread
@@ -22,7 +28,78 @@ from video_uniquifier import (
 
 
 VIDEO_FILTER = f"视频文件 ({';'.join('*' + ext for ext in sorted(VIDEO_EXTENSIONS))})"
+REPOSITORY_URL = "https://github.com/w2968066/yidaobujian"
 DEFAULT_OUTPUT = Path.home() / "Movies" / "Yidaobujian" if sys.platform == "darwin" else APP_DIR / "output_v4"
+LOG = logging.getLogger("yidaobujian.diagnostics")
+LOG_DIR = (
+    Path.home() / "Library" / "Logs" / "Yidaobujian"
+    if sys.platform == "darwin"
+    else Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Yidaobujian" / "logs"
+)
+LOG_PATH = LOG_DIR / "diagnostics.log"
+LOG_BACKUPS = 2
+
+
+def read_version():
+    try:
+        return Path(__file__).with_name("VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+class DiagnosticFormatter(logging.Formatter):
+    def format(self, record):
+        message = super().format(record)
+        # Command exceptions can include every FFmpeg argument, including media paths.
+        message = re.sub(r"Command \[.*?\] (returned|died|timed out)", r"Command \1", message)
+        message = re.sub(r"""(['"])(?:[A-Za-z]:[\\/]|[/\\]{1,2}|file:)[^\r\n]*?\1""",
+                         "[路径已隐藏]", message)
+        message = re.sub(r"""(?m)(^|[\s=:([])(?:[A-Za-z]:[\\/]|\\\\|/[^/\s])[^\r\n]*""",
+                         r"\1[路径已隐藏]", message)
+        return message
+
+
+def configure_diagnostics():
+    LOG.setLevel(logging.INFO)
+    LOG.propagate = False
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(LOG_PATH, maxBytes=512 * 1024, backupCount=LOG_BACKUPS,
+                                      encoding="utf-8")
+        handler.setFormatter(DiagnosticFormatter("%(asctime)s %(levelname)s %(message)s"))
+    except OSError:
+        LOG.addHandler(logging.NullHandler())
+        return None
+    LOG.addHandler(handler)
+    return handler
+
+
+def log_failure(operation, reason, *paths):
+    detail = error_text(reason) if isinstance(reason, Exception) else str(reason)
+    for path in paths:
+        value = str(path)
+        if value:
+            for spelling in {value, value.replace("\\", "/"), value.replace("\\", "\\\\")}:
+                detail = re.sub(re.escape(spelling), "[路径已隐藏]", detail, flags=re.IGNORECASE)
+            name = Path(value).name
+            if Path(name).suffix.lower() in VIDEO_EXTENSIONS:
+                detail = re.sub(re.escape(name), "[素材名已隐藏]", detail, flags=re.IGNORECASE)
+    LOG.error("%s · %s", operation, detail.strip()[:6000] or "未返回错误详情")
+
+
+def log_exceptions(operation):
+    def decorate(function):
+        @wraps(function)
+        def wrapped(*args, **kwargs):
+            try:
+                return function(*args, **kwargs)
+            except Exception as exc:
+                log_failure(operation, exc)
+                raise
+        # pywebview discovers JS API parameters with inspect.getfullargspec.
+        wrapped.__signature__ = inspect.signature(function)
+        return wrapped
+    return decorate
 
 
 def read_wechat():
@@ -54,10 +131,12 @@ def describe_videos(paths):
     for raw_path in paths:
         path = Path(raw_path).resolve()
         if path.suffix.lower() not in VIDEO_EXTENSIONS:
+            log_failure("添加素材", "不支持的文件类型")
             continue
         try:
             display_info = video_display_info(probe_video(path))
-        except (OSError, subprocess.CalledProcessError, ValueError):
+        except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+            log_failure("读取素材信息", exc, path)
             display_info = {"dur": "--:--", "res": "读取失败"}
         videos.append({"path": str(path), "name": path.name, **display_info})
     return videos
@@ -79,22 +158,26 @@ class FileRun:
 
 def error_text(exc):
     if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
-        return exc.stderr.strip() or str(exc)
+        stderr = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else exc.stderr
+        return stderr.strip() or str(exc)
     return str(exc)
 
 
 class Api:
-    def __init__(self):
+    def __init__(self, log_handler=None):
         self._window = None
+        self._log_handler = log_handler
         self._closed = Event()
         self._lock = Lock()
         self._stop_event = None
         self._futures = ()
 
+    @log_exceptions("检测运行环境")
     def get_env_info(self) -> dict:
         info = {
             "ffmpeg_ok": False, "nvenc_ok": False, "libx264_ok": False,
             "default_output": str(DEFAULT_OUTPUT), "wechat": read_wechat(),
+            "version": read_version(),
         }
         try:
             ffmpeg = get_binary("ffmpeg")
@@ -102,7 +185,8 @@ class Api:
                 subprocess.run(
                     [binary, "-version"], capture_output=True, check=True, timeout=5, **NO_WINDOW
                 )
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError) as exc:
+            log_failure("检测 FFmpeg / FFprobe", exc)
             return info
 
         info["ffmpeg_ok"] = True
@@ -118,29 +202,71 @@ class Api:
                     capture_output=True, timeout=5, **NO_WINDOW,
                 )
                 info[flag] = result.returncode == 0
-            except (OSError, subprocess.SubprocessError):
+                if not info[flag]:
+                    log_failure(f"检测编码器 {encoder}",
+                                result.stderr.decode("utf-8", errors="replace") or f"退出码 {result.returncode}")
+            except (OSError, subprocess.SubprocessError) as exc:
+                log_failure(f"检测编码器 {encoder}", exc)
                 continue
         return info
 
+    @log_exceptions("打开素材选择窗口")
     def pick_videos(self) -> list[dict]:
         paths = self._window.create_file_dialog(
             webview.FileDialog.OPEN, allow_multiple=True, file_types=(VIDEO_FILTER,)
         )
         return describe_videos(paths or ())
 
+    @log_exceptions("选择输出目录")
     def pick_output_dir(self) -> str:
         paths = self._window.create_file_dialog(webview.FileDialog.FOLDER)
         return str(Path(paths[0]).resolve()) if paths else ""
 
+    @log_exceptions("打开输出目录")
     def open_output_dir(self, path: str) -> None:
         if not path or not Path(path).is_dir():
-            return
+            raise ValueError("输出目录不存在")
         directory = str(Path(path).resolve())
         if sys.platform == "darwin":
             subprocess.run(["/usr/bin/open", directory], check=True)
         else:
             os.startfile(directory)
 
+    @log_exceptions("导出诊断日志")
+    def export_diagnostics(self) -> bool:
+        handler = self._log_handler
+        if handler is None:
+            raise OSError("无法写入本地诊断目录")
+        paths = self._window.create_file_dialog(
+            webview.FileDialog.SAVE, save_filename="Yidaobujian-diagnostics.txt",
+        )
+        if not paths:
+            return False
+        target = Path(paths if isinstance(paths, str) else paths[0])
+        chunks = []
+        handler.acquire()
+        try:
+            handler.flush()
+            for index in range(LOG_BACKUPS, -1, -1):
+                source = LOG_PATH.with_name(f"{LOG_PATH.name}.{index}") if index else LOG_PATH
+                if source.resolve() == target.resolve():
+                    raise ValueError("请选择日志目录以外的保存位置")
+                if source.is_file():
+                    chunks.append(source.read_text(encoding="utf-8", errors="replace"))
+        finally:
+            handler.release()
+        target.write_text("".join(chunks), encoding="utf-8-sig")
+        return True
+
+    def report_ui_error(self, detail: str) -> None:
+        log_failure("界面操作", detail)
+
+    @log_exceptions("打开 GitHub 仓库")
+    def open_repository(self) -> None:
+        if not webbrowser.open(REPOSITORY_URL):
+            raise OSError("无法打开默认浏览器")
+
+    @log_exceptions("启动批处理")
     def start_batch(self, payload: dict) -> dict:
         try:
             files = [(file["id"], Path(file["path"]).resolve()) for file in payload["files"]]
@@ -165,19 +291,27 @@ class Api:
             for binary in ("ffmpeg", "ffprobe"):
                 get_binary(binary)
         except (KeyError, OSError, TypeError, ValueError) as exc:
+            log_failure("启动批处理", exc)
             return {"ok": False, "error": str(exc)}
 
         with self._lock:
             if self._stop_event is not None or self._closed.is_set():
+                log_failure("启动批处理", "已有批处理运行或窗口正在关闭")
                 return {"ok": False, "error": "当前无法启动新任务"}
             self._stop_event = Event()
-            Thread(
+            thread = Thread(
                 target=self._run_batch,
                 args=(files, output_dir, variants, workers, encoder, options, self._stop_event),
                 daemon=True,
-            ).start()
+            )
+            try:
+                thread.start()
+            except RuntimeError:
+                self._stop_event = None
+                raise
         return {"ok": True}
 
+    @log_exceptions("停止批处理")
     def stop_batch(self) -> None:
         with self._lock:
             if self._stop_event is not None:
@@ -194,8 +328,8 @@ class Api:
             try:
                 arguments = ", ".join(json.dumps(arg) for arg in args)
                 self._window.evaluate_js(f"window.YidaobujianUI.{method}({arguments})")
-            except Exception:
-                logging.exception("界面回调失败 (%s)", method)
+            except Exception as exc:
+                log_failure(f"界面回调失败 ({method})", exc)
 
     def _run_variant(self, run, index, output_dir, encoder, options, stop_event):
         if stop_event.is_set():
@@ -259,11 +393,11 @@ class Api:
                         futures = {
                             executor.submit(
                                 self._run_variant, run, index, output_dir, encoder, options, stop_event,
-                            ): run for run in remaining.values() for index in range(variants)
+                            ): (run, index) for run in remaining.values() for index in range(variants)
                         }
                     self._futures = tuple(futures)
                 for future in as_completed(futures):
-                    run = futures[future]
+                    run, index = futures[future]
                     if future.cancelled():
                         status, error = "cancelled", ""
                     else:
@@ -273,8 +407,12 @@ class Api:
                             status, error = "failed", error_text(exc)
 
                     run.remaining -= 1
-                    if status == "failed" and not run.error:
-                        run.error = error
+                    if status == "failed":
+                        log_failure(f"处理素材 #{run.file_id} / 版本 {index + 1} ({encoder})",
+                                    error, run.source, output_dir,
+                                    self._output_path(output_dir, run.source, index + 1))
+                        if not run.error:
+                            run.error = error or "处理失败，未返回错误详情"
                     run.cancelled |= status == "cancelled"
                     if run.remaining == 0:
                         if run.error:
@@ -285,6 +423,7 @@ class Api:
                             elapsed = time.monotonic() - run.started
                             finish(run.file_id, "done", f"{elapsed:.1f}s")
         except Exception as exc:
+            log_failure("执行批处理", exc, output_dir)
             for file_id in list(remaining):
                 finish(file_id, "failed", error=str(exc))
         finally:
@@ -298,10 +437,14 @@ class Api:
                 "cancelled": results["cancelled"], "variants": variants,
             })
 
+    @log_exceptions("注册素材拖放")
     def _register_drop(self):
+        @log_exceptions("拖入素材")
         def on_drop(event):
             files = event.get("dataTransfer", {}).get("files", ())
             paths = [file["pywebviewFullPath"] for file in files if file.get("pywebviewFullPath")]
+            if files and not paths:
+                log_failure("拖入素材", "系统未提供拖入文件的位置")
             self._emit("onVideosPicked", describe_videos(paths))
 
         self._window.dom.get_element("#queueList").events.drop += DOMEventHandler(
@@ -314,10 +457,20 @@ class Api:
 
 
 def main():
-    api = Api()
+    handler = configure_diagnostics()
+    LOG.info("启动一刀不剪 %s · %s %s · %s",
+             read_version() or "未知版本", platform.system(), platform.release(), platform.machine())
+    launch(handler)
+
+
+@log_exceptions("启动窗口")
+def launch(handler):
+    api = Api(handler)
     html_path = Path(__file__).with_name("yidaobujian_v4_ui_final.html")
+    version = read_version()
+    title = f"一刀不剪 v{version}" if version else "一刀不剪"
     api._window = webview.create_window(
-        "一刀不剪 v4.0", url=str(html_path), js_api=api, width=1080, height=740,
+        title, url=str(html_path), js_api=api, width=1080, height=740,
         min_size=(920, 660), background_color="#0E0E10",
     )
     api._window.events.loaded += api._register_drop
