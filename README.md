@@ -29,19 +29,7 @@
 
 Windows 上运行安装程序。macOS 上打开 DMG，把 **Yidaobujian** 拖到「应用程序」。Windows 安装包未使用 Authenticode 签名，macOS 应用包采用临时签名，未经过 Apple 公证。Release 提供 `SHA256SUMS.txt`，用于核验下载文件。
 
-安装包需要独立安装 FFmpeg 和 FFprobe。推荐使用下列方式，安装后重新打开一刀不剪。
-
-```powershell
-# Windows
-winget install --id Gyan.FFmpeg --exact
-```
-
-```bash
-# macOS，先安装 Homebrew
-brew install ffmpeg
-```
-
-Windows 界面使用微软 Edge WebView2。配备兼容 NVIDIA 显卡和驱动时可选硬件 H.264。macOS 使用系统 WebKit，提供 `libx264` 软件 H.264 编码。
+从 v4.0.4 起，安装包内置 Python、FFmpeg 和 FFprobe，安装后可直接处理视频。Windows 安装程序会检查 WebView2，并在缺少时使用包内的微软离线安装程序。配备兼容 NVIDIA 显卡和驱动时可选硬件 H.264，也可使用 `libx264` 软件编码。macOS 使用系统 WebKit 和 `libx264` 软件编码。
 
 ## 使用
 
@@ -53,7 +41,7 @@ Windows 界面使用微软 Edge WebView2。配备兼容 NVIDIA 显卡和驱动�
 
 遇到无法启动任务、无法读取素材或编码失败时，可点击窗口右上角的「导出诊断日志」，将保存的文本文件发给维护者。软件在本地记录失败操作和错误原因，自动轮换日志，并对日志中的文件路径和处理任务的素材名做遮盖。发送前可以打开文本检查内容。
 
-视频和音频处理都在本机完成。界面使用系统字体，应用不会上传素材或发送遥测。安装 FFmpeg 时，所选包管理器会连接它的软件源。
+视频和音频处理都在本机完成。界面使用系统字体，应用不会上传素材或发送遥测。
 
 ## 从源码运行
 
@@ -64,6 +52,6 @@ python -m pip install -r requirements.txt
 python desktop_app.py
 ```
 
-Windows 可运行 `./build_exe.ps1` 构建便携 EXE。macOS 可运行 `bash packaging/build_macos.sh` 构建当前架构的 DMG。GitHub Actions 中的 Release 工作流会构建三个平台安装包并发布校验和。
+Windows 构建便携 EXE 前，将 FFmpeg 和 FFprobe 放进 `bin`，然后运行 `./build_exe.ps1`。macOS 可用 `bash packaging/build_ffmpeg.sh macos-$(uname -m)` 准备依赖，再运行 `bash packaging/build_macos.sh` 构建 DMG。GitHub Actions 的 Release 工作流会构建安装包和对应的第三方源码包，并发布校验和。
 
-本项目采用 [MIT 许可证](LICENSE)。[FFmpeg](https://ffmpeg.org/) 是独立安装的第三方依赖，适用它自己的许可条款。
+本项目采用 [MIT 许可证](LICENSE)。随安装包分发的 [FFmpeg](https://ffmpeg.org/) 和 x264 适用各自的许可条款，对应源码位于同一 Release。

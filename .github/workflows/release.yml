@@ -61,6 +61,25 @@ jobs:
               path.parent.mkdir(parents=True, exist_ok=True)
               path.write_text(json.dumps({'wechat': wechat}), encoding='utf-8')
           PY
+      - uses: msys2/setup-msys2@v2
+        if: runner.os == 'Windows'
+        with:
+          msystem: UCRT64
+          install: >-
+            curl make tar gzip xz
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-nasm
+            mingw-w64-ucrt-x86_64-pkgconf
+      - name: Build Windows FFmpeg runtime
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: bash packaging/build_ffmpeg.sh windows-x64
+      - name: Build macOS FFmpeg runtime
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew install nasm pkgconf
+          bash packaging/build_ffmpeg.sh "${{ matrix.platform }}"
       - name: Build Windows installer
         if: runner.os == 'Windows'
         shell: pwsh
@@ -69,7 +88,8 @@ jobs:
           $python = (Get-Command python).Source
           & $python -m py_compile desktop_app.py video_uniquifier.py
           if ($LASTEXITCODE -ne 0) { throw 'Python syntax check failed' }
-          ./build_exe.ps1 -Python $python
+          ./packaging/prepare_webview.ps1
+          ./build_exe.ps1 -Python $python -Installer
           & $python packaging/collect_notices.py
           if ($LASTEXITCODE -ne 0) { throw 'Third-party notices generation failed' }
           Rename-Item -LiteralPath 'dist/一刀不剪_v4.exe' -NewName 'Yidaobujian.exe'
@@ -86,6 +106,8 @@ jobs:
           if ($install.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$installDir/Yidaobujian.exe")) {
             throw 'Installer smoke test failed'
           }
+          & $python packaging/check_runtime.py "$installDir/bin"
+          if ($LASTEXITCODE -ne 0) { throw 'Installed FFmpeg runtime smoke test failed' }
       - name: Build macOS disk image
         if: runner.os == 'macOS'
         shell: bash
@@ -126,6 +148,9 @@ jobs:
             "Yidaobujian-${version}-windows-x64-setup.exe"
             "Yidaobujian-${version}-macos-arm64.dmg"
             "Yidaobujian-${version}-macos-x86_64.dmg"
+            "Yidaobujian-${version}-ffmpeg-source-windows-x64.tar.gz"
+            "Yidaobujian-${version}-ffmpeg-source-macos-arm64.tar.gz"
+            "Yidaobujian-${version}-ffmpeg-source-macos-x86_64.tar.gz"
           )
           for file in "${assets[@]}"; do test -s "$file"; done
           sha256sum "${assets[@]}" > SHA256SUMS.txt

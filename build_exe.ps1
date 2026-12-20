@@ -1,4 +1,4 @@
-﻿param([string] $Python, [string] $DistPath = 'dist')
+﻿param([string] $Python, [string] $DistPath = 'dist', [switch] $Installer)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -22,7 +22,10 @@ try {
 
     $addBin = @()
     foreach ($binary in 'ffmpeg.exe', 'ffprobe.exe') {
-        if (Test-Path -LiteralPath "bin\$binary" -PathType Leaf) {
+        if (!(Test-Path -LiteralPath "bin\$binary" -PathType Leaf)) {
+            throw "Missing bin\$binary. Prepare the FFmpeg runtime before packaging."
+        }
+        if (!$Installer) {
             $addBin += '--add-binary', "bin\$binary;bin"
         }
     }

@@ -29,6 +29,8 @@ fi
   --name Yidaobujian --target-arch "$arch" --osx-bundle-identifier org.yidaobujian.desktop \
   --icon build/Yidaobujian.icns --add-data 'yidaobujian_v4_ui_final.html:.' \
   --add-data 'VERSION:.' --add-data 'assets:assets' --add-data 'LICENSE:.' \
+  --add-binary 'bin/ffmpeg:bin' --add-binary 'bin/ffprobe:bin' \
+  --add-data 'build/FFMPEG-LICENSE.txt:.' \
   --add-data 'build/THIRD_PARTY_NOTICES.txt:.' "$@" desktop_app.py
 
 app="dist/Yidaobujian.app"
@@ -43,6 +45,9 @@ if ! /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $version" "$plist" 2>/dev/
   /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $version" "$plist"
 fi
 lipo "$app/Contents/MacOS/Yidaobujian" -verify_arch "$arch"
+for tool in ffmpeg ffprobe; do
+  lipo "$app/Contents/Frameworks/bin/$tool" -verify_arch "$arch"
+done
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
 
@@ -53,3 +58,8 @@ ln -s /Applications "$stage/Applications"
 dmg="release-assets/Yidaobujian-${version}-macos-${arch}.dmg"
 hdiutil create -ov -volname Yidaobujian -srcfolder "$stage" -format UDZO "$dmg"
 hdiutil verify "$dmg"
+mount="$stage/mounted"
+mkdir "$mount"
+hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+trap 'hdiutil detach "$mount" && rm -rf -- "$stage"' EXIT
+"$python_bin" packaging/check_runtime.py "$mount/Yidaobujian.app/Contents/Frameworks/bin"

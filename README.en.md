@@ -29,19 +29,7 @@ Choose the installer for your system from [GitHub Releases](../../releases/lates
 
 Run the setup program on Windows. On macOS, mount the DMG and drag **Yidaobujian** into Applications. The Windows installer is unsigned, and the macOS app is ad-hoc signed without Apple notarization. Each release includes `SHA256SUMS.txt` for download verification.
 
-The installers require a separate FFmpeg and FFprobe installation. Use the command for your platform and then restart Yidaobujian.
-
-```powershell
-# Windows
-winget install --id Gyan.FFmpeg --exact
-```
-
-```bash
-# macOS, with Homebrew installed
-brew install ffmpeg
-```
-
-Windows uses Microsoft Edge WebView2. Hardware H.264 is available with a compatible NVIDIA GPU and driver. macOS uses the system WebKit and `libx264` software H.264 encoding.
+Starting in v4.0.4, the installers include Python, FFmpeg, and FFprobe. Windows Setup checks for WebView2 and uses the included Microsoft offline installer when needed. Hardware H.264 is available with a compatible NVIDIA GPU and driver. Software H.264 uses `libx264`. macOS uses the system WebKit.
 
 ## Use the app
 
@@ -53,7 +41,7 @@ Windows uses Microsoft Edge WebView2. Hardware H.264 is available with a compati
 
 If a batch fails to start, a video cannot be read, or encoding fails, use the diagnostic log export button in the upper-right corner and share the saved text file with the maintainer. Logs stay on your computer and rotate automatically. File paths and media names from processing tasks are redacted. You can review the text before sharing it.
 
-Video and audio stay on your computer. The app uses system fonts and does not upload your files or send telemetry. Your package manager connects to its package source when you install FFmpeg.
+Video and audio stay on your computer. The app uses system fonts and does not upload your files or send telemetry.
 
 ## Run from source
 
@@ -64,6 +52,6 @@ python -m pip install -r requirements.txt
 python desktop_app.py
 ```
 
-Run `./build_exe.ps1` on Windows to build a portable EXE, or run `bash packaging/build_macos.sh` on macOS to build a DMG for the current architecture. The GitHub Actions Release workflow builds all three installers and publishes their checksums.
+On Windows, place FFmpeg and FFprobe in `bin` before running `./build_exe.ps1` to build a portable EXE. On macOS, run `bash packaging/build_ffmpeg.sh macos-$(uname -m)` to prepare the runtime, then run `bash packaging/build_macos.sh`. The GitHub Actions Release workflow publishes all installers, corresponding third-party source archives, and checksums.
 
-This project is [MIT licensed](LICENSE). [FFmpeg](https://ffmpeg.org/) is a separately installed dependency under its own license terms.
+This project is [MIT licensed](LICENSE). The bundled [FFmpeg](https://ffmpeg.org/) and x264 have their own license terms. Their corresponding source is available in the same release.

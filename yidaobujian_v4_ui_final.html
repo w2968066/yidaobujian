@@ -41,7 +41,6 @@
     --track-bg: #27272F;
     --thumb-bg: #F2F2F5;
     --thumb-border: #0E0E10;
-    --vignette-rgb: 0, 0, 0;
   }
 
   /* 暖白瓷 (Warm Alabaster) */
@@ -70,7 +69,6 @@
     --track-bg: #DDD9D0;
     --thumb-bg: #18181B;
     --thumb-border: #FFFFFF;
-    --vignette-rgb: 20, 18, 16;
   }
 
   * {
@@ -870,12 +868,6 @@
     flex-shrink: 0;
   }
 
-  .crop-vignette {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-  }
-
   .crop-inner {
     position: absolute;
     border: 1.5px solid var(--accent);
@@ -1352,7 +1344,6 @@
             </div>
             <div class="crop-stage-wrap">
               <div class="crop-outer">
-                <div class="crop-vignette" id="teleVignette"></div>
                 <div class="crop-inner" id="teleCropBox"></div>
               </div>
               <div class="crop-desc mono" id="teleCropDesc">稳定器慢推<br>0.15~0.25Hz</div>
@@ -1544,7 +1535,6 @@
     caliperTicks: $('caliperTicks'),
     caliperNeedle: $('caliperNeedle'),
     teleCropVal: $('teleCropVal'),
-    teleVignette: $('teleVignette'),
     teleCropBox: $('teleCropBox'),
     teleCropDesc: $('teleCropDesc'),
     teleSpeedVal: $('teleSpeedVal'),
@@ -1743,9 +1733,8 @@
   }
 
   function updateTelemetry() {
-    // 1. 安全裁剪 & 暗角
+    // 1. 安全裁剪
     const crop = state.sliders.motion_crop_pct;
-    const cl = state.sliders.color_light_pct / 100;
     el.teleCropVal.textContent = crop < 0.5 ? '0.0% · 原始画幅' : `${crop.toFixed(1)}% · 无黑边`;
     el.teleCropDesc.innerHTML = crop < 0.5 ? '画面静止<br>仅洗码流' : '稳定器慢推<br>0.15~0.25Hz';
 
@@ -1754,11 +1743,6 @@
     el.teleCropBox.style.height = `${100 - insetPct * 2}%`;
     el.teleCropBox.style.left = `${insetPct}%`;
     el.teleCropBox.style.top = `${insetPct}%`;
-
-    const vigAlpha = (cl * 0.42).toFixed(2);
-    el.teleVignette.style.background = cl > 0.01
-      ? `radial-gradient(circle, transparent 48%, rgba(var(--vignette-rgb), ${vigAlpha}) 100%)`
-      : 'none';
 
     // 2. 3 段非线性变速 SVG
     const sp = state.sliders.speed_ramp_pct / 100;

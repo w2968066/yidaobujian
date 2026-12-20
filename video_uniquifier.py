@@ -163,14 +163,13 @@ def sample_params(
     mc = motion_crop_pct / 100.0  # 0.00 ~ 0.12
 
     if mc >= 0.005:
-        # 将大部分余量留给极缓慢平移，仅施加极微弱基础倾角与极微镜头畸变
+        # 将大部分余量留给极缓慢平移，仅施加极微弱基础倾角
         rotate_deg = round(rng.uniform(-0.35, 0.35) * (mc / 0.05), 3)
         rotate_deg = max(-0.7, min(0.7, rotate_deg))
         if abs(rotate_deg) < 0.05:
             rotate_deg = 0.0
-        lens_k1 = round(rng.uniform(-0.006, 0.006) * min(1.5, mc / 0.05), 4)
 
-        min_edge_crop = abs(lens_k1) * 1.65 + abs(rotate_deg) * 0.042 + 0.006
+        min_edge_crop = abs(rotate_deg) * 0.042 + 0.006
         crop_pct = round(max(mc, min_edge_crop + 0.012), 4)
         crop_pct = min(0.18, crop_pct)
 
@@ -189,7 +188,6 @@ def sample_params(
         crop_y = total_margin_y
     else:
         rotate_deg = 0.0
-        lens_k1 = 0.0
         crop_pct = 0.0
         crop_w = make_even(src_w)
         crop_h = make_even(src_h)
@@ -217,9 +215,6 @@ def sample_params(
         cb_gm = round(rng.uniform(-cb_max, cb_max), 4)
         cb_bm = round(rng.uniform(-cb_max, cb_max), 4)
         # 轻度低频光影漂移（最高控制在 0.28 以内，绝不压黑顶部）
-        vignette_angle = round((0.08 + 0.20 * cl) * rng.uniform(0.85, 1.15), 3)
-        vignette_amp = round(0.03 + 0.05 * cl, 3)
-        vignette_drift = round(0.06 + 0.12 * cl, 3)
         noise = 1 if cl < 0.45 else (2 if cl < 0.80 else 3)
         unsharp = round(0.08 + 0.22 * cl, 2)
     else:
@@ -229,9 +224,6 @@ def sample_params(
         gamma = 1.0
         hue_deg = 0.0
         cb_rs = cb_gs = cb_bs = cb_rm = cb_gm = cb_bm = 0.0
-        vignette_angle = 0.0
-        vignette_amp = 0.0
-        vignette_drift = 0.0
         noise = 0
         unsharp = 0.0
 
@@ -308,7 +300,6 @@ def sample_params(
         "audio_bitrate": rng.choice((160, 192)),
         # 空间域与极缓运镜
         "hflip": allow_hflip and (rng.random() < 0.5),
-        "lens_k1": lens_k1,
         "rotate_deg": rotate_deg,
         "crop_pct": crop_pct,
         "crop_w": crop_w,
@@ -337,10 +328,6 @@ def sample_params(
         "cb_rm": cb_rm,
         "cb_gm": cb_gm,
         "cb_bm": cb_bm,
-        "vignette_angle": vignette_angle,
-        "vignette_amp": vignette_amp,
-        "vignette_drift": vignette_drift,
-        "vignette_freq": round(rng.uniform(0.20, 0.40), 3),
         "noise": noise,
         "unsharp": unsharp,
         "dot_x": dot_x,
@@ -404,9 +391,6 @@ def build_ffmpeg_command(
     # 2. 空间域：极缓稳定器运镜 + 安全裁剪 + 轻度色彩光影
     v_filters: List[str] = []
 
-    if abs(p["lens_k1"]) >= 0.001:
-        v_filters.append(f"lenscorrection=cx=0.5:cy=0.5:k1={p['lens_k1']:.4f}:k2=0")
-
     if abs(p["rotate_deg"]) >= 0.05:
         rad = math.radians(p["rotate_deg"])
         v_filters.append(f"rotate={rad:.5f}:ow=iw:oh=ih:fillcolor=black")
@@ -442,14 +426,6 @@ def build_ffmpeg_command(
             v_filters.append(f"noise=alls={p['noise']}:allf=t+u")
         if p["unsharp"] > 0:
             v_filters.append(f"unsharp=3:3:{p['unsharp']:.2f}:3:3:0.0")
-        if p["vignette_angle"] >= 0.05:
-            vf = p["vignette_freq"]
-            dr = p["vignette_drift"]
-            v_filters.append(
-                f"vignette=angle='{p['vignette_angle']:.3f}+{p['vignette_amp']:.3f}*sin({vf:.3f}*t)'"
-                f":x0='w/2+w*{dr:.3f}*sin({vf*0.8:.3f}*t)'"
-                f":y0='h/2+h*{dr:.3f}*cos({vf*0.7:.3f}*t)':eval=frame"
-            )
 
     # 后台静默：2x2 角落微点 + FPS 微抖动
     v_filters.append(
