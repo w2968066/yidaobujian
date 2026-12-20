@@ -3,6 +3,10 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      publish_main:
+        description: Publish the tested main commit under a new VERSION tag
+        type: boolean
+        default: false
       release_tag:
         description: Existing version tag to rebuild and publish
         required: false
@@ -121,7 +125,7 @@ jobs:
 
   release:
     name: Publish GitHub Release
-    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    if: github.ref_type == 'tag' || inputs.release_tag != '' || (inputs.publish_main && github.ref == 'refs/heads/main')
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -154,7 +158,13 @@ jobs:
           )
           for file in "${assets[@]}"; do test -s "$file"; done
           sha256sum "${assets[@]}" > SHA256SUMS.txt
+          target=(--verify-tag)
+          if [[ "$GITHUB_REF" == refs/heads/main && "$RELEASE_TAG" == main ]]; then
+            RELEASE_TAG="v$version"
+            if git ls-remote --exit-code origin "refs/tags/$RELEASE_TAG"; then exit 1; fi
+            target=(--target "$GITHUB_SHA")
+          fi
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then exit 0; fi
           gh release create "$RELEASE_TAG" "${assets[@]}" SHA256SUMS.txt \
-            --verify-tag --title "Yidaobujian ${RELEASE_TAG}" \
+            "${target[@]}" --title "一刀不剪 · Yidaobujian $RELEASE_TAG" \
             --notes-file ../packaging/release-notes.md

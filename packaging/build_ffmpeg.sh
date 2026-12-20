@@ -22,13 +22,13 @@ download "https://codeload.github.com/mirror/x264/tar.gz/$x264_ref" x264.tar.gz
 archives=(ffmpeg.tar.xz x264.tar.gz)
 tar -xf "$workspace/ffmpeg.tar.xz" -C "$workspace"
 tar -xf "$workspace/x264.tar.gz" -C "$workspace"
-flags=()
+flags=(--enable-static --disable-shared)
 if [[ "$platform" == windows-x64 ]]; then
   download "https://codeload.github.com/FFmpeg/nv-codec-headers/tar.gz/refs/tags/$nv_ref" nv-codec-headers.tar.gz
   archives+=(nv-codec-headers.tar.gz)
   tar -xf "$workspace/nv-codec-headers.tar.gz" -C "$workspace"
   make -C "$workspace/nv-codec-headers-$nv_ref" PREFIX="$prefix" install
-  flags=(--enable-ffnvcodec --enable-nvenc --extra-ldflags=-static)
+  flags+=(--enable-ffnvcodec --enable-nvenc --extra-ldflags=-static)
   suffix=.exe
 else
   export MACOSX_DEPLOYMENT_TARGET=15.0
